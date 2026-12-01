@@ -8,10 +8,12 @@ import ar.edu.diplomatura.fintech.customer.dto.CustomerResponse;
 import ar.edu.diplomatura.fintech.customer.dto.ProductResponse;
 import ar.edu.diplomatura.fintech.customer.entity.Customer;
 import ar.edu.diplomatura.fintech.customer.exception.CustomerNotFoundException;
+import ar.edu.diplomatura.fintech.customer.exception.ProductServiceResponseException;
 import ar.edu.diplomatura.fintech.customer.exception.ProductServiceUnavailableException;
 import ar.edu.diplomatura.fintech.customer.mapper.CustomerMapper;
 import ar.edu.diplomatura.fintech.customer.repository.CustomerRepository;
 import feign.FeignException;
+import feign.RetryableException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,7 +50,10 @@ public class CustomerService {
         try {
             return productClient.findByCustomer(id);
         } catch (FeignException exception) {
-            throw new ProductServiceUnavailableException(id, exception);
+            if (exception.status() == 503 || (exception instanceof RetryableException && exception.status() == -1)) {
+                throw new ProductServiceUnavailableException(id, exception);
+            }
+            throw new ProductServiceResponseException(id, exception);
         }
     }
 

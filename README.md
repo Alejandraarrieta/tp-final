@@ -15,17 +15,24 @@ flowchart LR
 
 ## Requisitos y arranque
 
-Java 21, Maven 3.6.3 o posterior, Git y acceso al remoto. Spring Boot 4.1.2 y Spring Cloud 2025.1.4 están fijados en los POM. Cada aplicación se compila y levanta desde la raíz con su propio POM. Ejecutar los cuatro comandos en terminales separadas, en el orden indicado.
+Java 21, Maven 3.6.3 o posterior, Git y acceso al remoto. Spring Boot 4.1.2 y Spring Cloud 2025.1.4 están fijados en los POM. Ejecutar todos los comandos Maven desde la raíz de `tp-final`, donde está este README, en cuatro terminales separadas y en el orden indicado. Los comandos Maven son iguales en Bash y PowerShell.
 
-1. Publicar o usar el remoto que contiene este repositorio con la carpeta `config-repo/` en la rama `main`. El enlace de configuración es el mismo que el del código. Desde un clon se obtiene con `git remote get-url origin`. Usar un remoto accesible para Config Server y para el evaluador. 
+1. Config Server lee la carpeta `config-repo/` en la rama `main` del [repositorio público en GitHub](https://github.com/Alejandraarrieta/tp-final). La variable `CONFIG_GIT_URI` recibe su URL HTTPS, incluso si descargaste el código como ZIP.
 2. En la primera terminal, iniciar Config Server en 8888.
 
    ```bash
-   export CONFIG_GIT_URI="$(git remote get-url origin)"
+   export CONFIG_GIT_URI=https://github.com/Alejandraarrieta/tp-final.git
    mvn -f config-server/pom.xml spring-boot:run
    ```
 
-   En PowerShell, usar `$env:CONFIG_GIT_URI = (git remote get-url origin)`. Consultar `http://localhost:8888/eureka-server/default`, `http://localhost:8888/product-service/default` y `http://localhost:8888/customer-service/default`. En cada respuesta, `propertySources` debe incluir el YAML específico.
+   En PowerShell:
+
+   ```powershell
+   $env:CONFIG_GIT_URI = 'https://github.com/Alejandraarrieta/tp-final.git'
+   mvn -f config-server/pom.xml spring-boot:run
+   ```
+
+   Consultar `http://localhost:8888/eureka-server/default`, `http://localhost:8888/product-service/default` y `http://localhost:8888/customer-service/default`. En cada respuesta, `propertySources` debe incluir el YAML específico.
 3. Iniciar Eureka y esperar a que cargue el panel en `http://localhost:8761`.
 
    ```bash
@@ -44,7 +51,7 @@ Java 21, Maven 3.6.3 o posterior, Git y acceso al remoto. Spring Boot 4.1.2 y Sp
 
    Comprobar en Eureka que `PRODUCT-SERVICE` y `CUSTOMER-SERVICE` figuren como `UP`. Si la primera llamada por Feign devuelve 503 tras el arranque, esperar a que se actualice el registro y volver a consultar.
 
-Los datos están en dos bases H2 independientes en memoria. Cada reinicio borra los datos de la aplicación reiniciada. La configuración remota contiene valores de desarrollo y se carga al iniciar cada consumidor.
+Los servicios usan el perfil `default`. Cada servicio de negocio tiene su propia base H2 en memoria (`jdbc:h2:mem:customer-service` y `jdbc:h2:mem:product-service`). Cada reinicio borra los datos de la aplicación reiniciada.
 
 ## API y demo
 
@@ -79,21 +86,21 @@ Ejemplo de respuesta al registrar el cliente o consultar su estado inicial.
 {"id":1,"name":"Ana Perez","document":"TEST-001","email":"ana@example.com","balance":1250.50}
 ```
 
-La actualización devuelve el cliente con el nuevo correo y saldo. El alta del producto devuelve el objeto dentro de la siguiente lista. Las dos consultas de productos devuelven la lista completa.
+`PUT` reemplaza los campos editables del cliente. Enviá siempre nombre, documento, correo y saldo. La respuesta incluye los valores actualizados. El alta del producto devuelve un objeto. Las dos consultas de productos devuelven la lista completa.
 
 ```json
 [{"id":1,"customerId":1,"name":"Cuenta en pesos","type":"ACCOUNT"}]
 ```
 
-Tipos permitidos: `ACCOUNT`, `CARD`, `LOAN`, `INVESTMENT`.
+Tipos permitidos: `ACCOUNT`, `CARD`, `LOAN`, `INVESTMENT`. Creá el cliente antes que sus productos y usá el ID devuelto por `POST /customers`. Productos guarda ese ID como referencia externa y valida que sea positivo. La consulta desde clientes comprueba que el cliente exista antes de llamar a productos.
 
 - Antes de asociar productos a un cliente existente, su consulta devuelve `200` con `[]`.
 - Consultar `/customers/9999/products` devuelve `404` si ese cliente no existe.
-- Una solicitud con correo inválido o un ID no positivo devuelve `400`.
-- Detener productos y repetir la consulta vía clientes devuelve `503`. Al recuperar el servicio, volver a cargar los productos de la demo.
-- Para evidenciar la configuración externa, publicar un cambio de puerto en `config-repo/product-service.yml`, verificarlo en Config Server y reiniciar productos. Tras actualizarse Eureka, volver a cargar un producto en el nuevo puerto y repetir la consulta vía clientes. Restaurar el puerto de la entrega.
+- Una solicitud con correo inválido o un ID no positivo devuelve `400`. Los errores de validación del cuerpo incluyen `violations` con el campo y el motivo.
+- La consulta vía clientes devuelve `503` si productos está indisponible y `502` ante una respuesta remota inesperada. Cuando vuelva a estar registrado en Eureka, se puede repetir la consulta. Si se reinició productos, volver a cargar los datos de la demo.
 
-## Revisión y entrega
+## Diagnóstico
 
-Después de subir los proyectos, solicitar al asistente de IA de la plataforma Git una revisión del código. Aplicar las observaciones pertinentes y repetir la demo antes de entregar el enlace. Conservar el enlace a la revisión si la plataforma lo proporciona.
-
+- Si Config Server falla al clonar, verificá que la URL sea accesible con `git ls-remote https://github.com/Alejandraarrieta/tp-final.git refs/heads/main` y revisá el error en su terminal. Si el YAML específico falta en `propertySources`, comprobá que esté publicado en `main` con el nombre de la aplicación.
+- Si Feign devuelve `503` tras iniciar los servicios, revisá el registro en `http://localhost:8761` y probá el endpoint directo de productos en `http://localhost:8082/products/customer/1`.
+- Para demostrar un cambio de puerto, publicá el nuevo `server.port` en `config-repo/product-service.yml`, confirmá el valor en `http://localhost:8888/product-service/default` y reiniciá `product-service`. El puerto se aplica durante su arranque. Esperá a que Eureka muestre el nuevo registro, cargá un producto en el puerto nuevo y repetí la consulta vía clientes. Al terminar, restaurá el puerto original en Git y reiniciá productos.
