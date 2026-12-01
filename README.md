@@ -93,7 +93,3 @@ Tipos permitidos: `ACCOUNT`, `CARD`, `LOAN`, `INVESTMENT`.
 - Detener productos y repetir la consulta vía clientes devuelve `503`. Al recuperar el servicio, volver a cargar los productos de la demo.
 - Para evidenciar la configuración externa, publicar un cambio de puerto en `config-repo/product-service.yml`, verificarlo en Config Server y reiniciar productos. Tras actualizarse Eureka, volver a cargar un producto en el nuevo puerto y repetir la consulta vía clientes. Restaurar el puerto de la entrega.
 
-## Revisión y entrega
-
-Después de subir los proyectos, solicitar al asistente de IA de la plataforma Git una revisión del código. Aplicar las observaciones pertinentes y repetir la demo antes de entregar el enlace. Conservar el enlace a la revisión si la plataforma lo proporciona.
-
